@@ -191,9 +191,9 @@
   </div>
 
   <div class="legend" aria-label="Scoring guide">
-    <div class="legend-item"><img src="assets/8d2f22-face.webp" alt="Your face"><b>+30</b>Your face</div>
-    <div class="legend-item"><img class="goldimg" src="assets/8d2f22-face.webp" alt="Golden face"><b>+100</b>Golden face</div>
-    <div class="legend-item"><img src="assets/cd1185-squirrel.webp" alt="Squirrel"><b>+10</b>Squirrel</div>
+    <div class="legend-item"><img src="assets/face.webp" alt="Your face"><b>+30</b>Your face</div>
+    <div class="legend-item"><img class="goldimg" src="assets/face.webp" alt="Golden face"><b>+100</b>Golden face</div>
+    <div class="legend-item"><img src="assets/squirrel.webp" alt="Squirrel"><b>+10</b>Squirrel</div>
     <div class="legend-item">
       <svg viewBox="0 0 100 100" width="44" height="44" style="display:block;margin:0 auto 4px;" aria-hidden="true"><circle cx="48" cy="60" r="32" fill="#111"/><circle cx="37" cy="49" r="9" fill="#fff" opacity=".85"/><path d="M62 32 Q72 16 86 20" stroke="#111" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M86 12 l3 8 8-2 -6 6 6 6 -8-2 -3 8 -3-8 -8 2 6-6 -6-6 8 2z" fill="#FFC400" stroke="#000" stroke-width="2"/></svg>
       <b>−50</b>Bomb — resets combo!
@@ -213,7 +213,7 @@
 <script>
 (function(){
 "use strict";
-var FACE='assets/8d2f22-face.webp', SQUIRREL='assets/cd1185-squirrel.webp';
+var FACE='assets/face.webp', SQUIRREL='assets/squirrel.webp';
 var BOMB_SVG='<svg class="bomb-svg" viewBox="0 0 100 100" aria-hidden="true"><circle cx="48" cy="60" r="32" fill="#111"/><circle cx="37" cy="49" r="9" fill="#fff" opacity=".85"/><path d="M62 32 Q72 16 86 20" stroke="#111" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M86 12 l3 8 8-2 -6 6 6 6 -8-2 -3 8 -3-8 -8 2 6-6 -6-6 8 2z" fill="#FFC400" stroke="#000" stroke-width="2"/></svg>';
 
 var board=document.getElementById('board');
@@ -351,7 +351,7 @@ function spawn(){
     else{
       var src=(type==='squirrel')?SQUIRREL:FACE;
       var label=(type==='face'?'+30':(type==='gold'?'+100':'+10'));
-      t.innerHTML='<img src="assets/079a91-'+src+'" alt=""><span class="tag">'+label+'</span>';
+      t.innerHTML='<img src="'+src+'" alt=""><span class="tag">'+label+'</span>';
     }
     var stay=(level()===1?1050:(level()===2?880:720))*(0.8+Math.random()*0.45);
     hole.timer=setTimeout(function(){ hideHole(hole); }, stay);
