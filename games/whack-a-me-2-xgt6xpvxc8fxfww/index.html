@@ -259,11 +259,12 @@ function updateHUD(){
 /* ---------- audio: SFX + BGM (WebAudio only) ---------- */
 var AC=null, masterGain=null, musicGain=null, muted=false;
 function ensureAudio(){
-  if(AC) { if(AC.state==='suspended') AC.resume(); return; }
+  if(AC) { if(AC.state!=='running') AC.resume(); return; }
   var Ctx=window.AudioContext||window.webkitAudioContext; if(!Ctx) return;
   AC=new Ctx();
+  if(AC.state!=='running') AC.resume();
   masterGain=AC.createGain(); masterGain.gain.value=muted?0:1; masterGain.connect(AC.destination);
-  musicGain=AC.createGain(); musicGain.gain.value=0.16; musicGain.connect(masterGain);
+  musicGain=AC.createGain(); musicGain.gain.value=0.55; musicGain.connect(masterGain);
 }
 function tone(freq,dur,type,vol,when,slideTo,dest){
   if(!AC||muted) return;
@@ -310,24 +311,31 @@ function bgmNote(freq,dur,type,vol,at){
 }
 function bgmTick(){
   if(!AC) return;
-  if(state!=='playing' && state!=='countdown'){ bgmNextTime=AC.currentTime+0.06; return; }
+  if(AC.state!=='running') AC.resume();
+  if(state!=='playing' && state!=='countdown'){ bgmNextTime=AC.currentTime+0.08; return; }
   var STEP=0.25; // 120 BPM eighth notes
-  while(bgmNextTime < AC.currentTime + 0.35){
+  // If the scheduler fell behind (throttled timer, hiccup), skip the missed
+  // notes instead of scheduling them in the past — past-dated notes end
+  // before they can sound, which silently killed the music.
+  if(bgmNextTime < AC.currentTime - 0.03) bgmNextTime = AC.currentTime + 0.05;
+  while(bgmNextTime < AC.currentTime + 0.3){
     if(!muted){
       var m=MELODY[bgmStep%32], b=BASS[bgmStep%32];
-      if(m) bgmNote(NOTE[m],0.22,'triangle',0.5,bgmNextTime);
-      if(b) bgmNote(NOTE[b],0.2,'square',0.20,bgmNextTime);
-      if(bgmStep%2===0) bgmNote(6000,0.03,'square',0.015,bgmNextTime); // tiny hat tick
-      if(bgmStep%8===4) bgmNote(NOTE.G5,0.12,'triangle',0.14,bgmNextTime); // funny chirp
+      if(m) bgmNote(NOTE[m],0.23,'triangle',0.85,bgmNextTime);
+      if(b) bgmNote(NOTE[b],0.22,'square',0.38,bgmNextTime);
+      if(bgmStep%2===0) bgmNote(6000,0.03,'square',0.05,bgmNextTime); // tiny hat tick
+      if(bgmStep%8===4) bgmNote(NOTE.G5,0.12,'triangle',0.3,bgmNextTime); // funny chirp
     }
     bgmStep++; bgmNextTime+=STEP;
   }
 }
 function startBGM(){
   ensureAudio(); if(!AC) return;
+  if(AC.state!=='running') AC.resume();
   stopBGM();
-  bgmStep=0; bgmNextTime=AC.currentTime+0.06;
-  bgmTimer=setInterval(bgmTick,90);
+  bgmStep=0; bgmNextTime=AC.currentTime+0.05;
+  bgmTick(); // schedule the first notes right now, inside the tap's call stack
+  bgmTimer=setInterval(bgmTick,80);
 }
 function stopBGM(){ if(bgmTimer){ clearInterval(bgmTimer); bgmTimer=null; } }
 
@@ -450,6 +458,7 @@ function startCountdown(){
 }
 function beginRound(){
   state='playing'; lastTs=performance.now();
+  if(!bgmTimer) startBGM();
   pauseBtn.disabled=false; playBtn.disabled=true; playBtn.textContent='WHACK!';
   tickTimer=requestAnimationFrame(tick);
   spawn();
@@ -495,6 +504,8 @@ function resumeGame(){
   if(state!=='paused') return;
   pauseOverlay.classList.remove('show');
   state='playing'; lastTs=performance.now();
+  ensureAudio();
+  if(!bgmTimer) startBGM();
   if(turbo) turboEndsAt=performance.now()+turboRemaining;
   pauseBtn.textContent='⏸ PAUSE';
   tickTimer=requestAnimationFrame(tick);
@@ -517,6 +528,12 @@ muteBtn.addEventListener('click', function(){
 });
 document.addEventListener('visibilitychange', function(){
   if(document.hidden && state==='playing') pauseGame(true);
+});
+/* Any tap is a chance to unlock a suspended context and revive dead music. */
+document.addEventListener('pointerdown', function(){
+  if(!AC) return;
+  if(AC.state!=='running') AC.resume();
+  if((state==='playing'||state==='countdown') && !bgmTimer) startBGM();
 });
 
 updateHUD();
