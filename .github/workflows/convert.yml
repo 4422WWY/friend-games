@@ -1,0 +1,40 @@
+name: convert
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: 'muse.ai 分享链接'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: convert
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 转换
+        env:
+          LINK: ${{ github.event.inputs.link }}
+        run: python porter/convert.py "$LINK"
+
+      - name: 提交结果
+        if: always()
+        run: |
+          git config user.name "porter-bot"
+          git config user.email "porter-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "convert game" || echo "没有变化"
+          git push || echo "推送失败"
