@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#241a4d">
+<title>小游戏转链 · 云端版</title>
+<style>
+  :root{ --y:#FFDD46; --lime:#75F94C; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{ margin:0; min-height:100vh; background:linear-gradient(180deg,#2a1e5c,#17203f);
+        color:#fff; font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+        padding:22px 16px calc(30px + env(safe-area-inset-bottom)); }
+  .wrap{ max-width:520px; margin:0 auto; }
+  h1{ font-size:23px; margin:0 0 6px; }
+  .sub{ color:#b9b3d6; font-size:13px; margin:0 0 18px; line-height:1.6; }
+  .card{ background:#1b1536; border:2px solid #3a3168; border-radius:18px; padding:16px; margin-bottom:14px; }
+  label{ font-size:13px; color:#b9b3d6; display:block; margin-bottom:6px; }
+  textarea,input{ width:100%; border-radius:12px; border:2px solid #3a3168; background:#120e26;
+                  color:#fff; font-size:16px; padding:12px; font-family:inherit; }
+  textarea{ min-height:88px; resize:vertical; }
+  textarea:focus,input:focus{ outline:none; border-color:var(--y); }
+  button{ width:100%; margin-top:12px; border:none; border-radius:14px; padding:15px;
+          font-size:17px; font-weight:800; font-family:inherit; }
+  #go{ background:var(--lime); color:#08210a; box-shadow:0 4px 0 #3ea82a; }
+  #go:disabled{ opacity:.5; box-shadow:none; }
+  #copy{ background:var(--y); color:#2a1e0a; box-shadow:0 4px 0 #c9a520; font-size:16px; padding:13px; }
+  .status{ margin-top:12px; font-size:14px; color:#cfc9ea; min-height:20px; line-height:1.7; white-space:pre-wrap; }
+  .out{ display:none; }
+  .link{ background:#120e26; border:2px dashed var(--y); border-radius:12px; padding:12px;
+         font-size:13px; word-break:break-all; color:var(--y); line-height:1.6; }
+  .err{ color:#ff9a8b; }
+  .ok{ color:var(--lime); }
+  .tip{ font-size:12px; color:#8f88b5; line-height:1.7; margin-top:8px; }
+  .spin{ display:inline-block; width:12px; height:12px; border:2px solid #6d64a0;
+         border-top-color:var(--y); border-radius:50%; animation:s .8s linear infinite; vertical-align:-1px; }
+  @keyframes s{ to{ transform:rotate(360deg); } }
+  .row{ display:flex; gap:8px; align-items:center; }
+  .row input{ flex:1; }
+  .mini{ font-size:12px; color:#8f88b5; text-decoration:underline; background:none; border:none;
+         width:auto; margin:0; padding:0; box-shadow:none; font-weight:400; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>小游戏转链 · 云端版</h1>
+  <p class="sub">粘链接 → 点一下 → GitHub 的服务器替你转。<br>原图不压缩，手机流量也能用。</p>
+
+  <div class="card" id="tokCard">
+    <label>GitHub 令牌（只在这台手机上保存一次）</label>
+    <div class="row">
+      <input id="tok" type="password" placeholder="ghp_...">
+      <button class="mini" id="clearTok">清除</button>
+    </div>
+    <p class="tip">存在本机浏览器里，不会上传到任何地方。换手机要重新填一次。</p>
+  </div>
+
+  <div class="card">
+    <label>游戏链接</label>
+    <textarea id="link" placeholder="https://muse.ai/s/..."></textarea>
+    <button id="go">开始转换</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card out" id="out">
+    <div class="link" id="url"></div>
+    <button id="copy">复制链接</button>
+    <p class="tip">第一次打开可能需要等 30 秒生效。</p>
+  </div>
+</div>
+
+<script>
+const OWNER = '4422WWY', REPO = 'friend-games', BRANCH = 'main', WF = 'convert.yml';
+const PAGES = `https://${OWNER.toLowerCase()}.github.io/${REPO}`;
+const $ = id => document.getElementById(id);
+let busy = false, since = 0;
+
+function getTok(){ return localStorage.getItem('gh_tok') || ''; }
+function setStatus(h){ $('status').innerHTML = h; }
+
+(function initToken(){
+  const t = getTok();
+  if (t) { $('tok').value = t; $('tokCard').style.display = 'none'; }
+})();
+
+$('clearTok').onclick = () => { localStorage.removeItem('gh_tok'); $('tok').value=''; $('tokCard').style.display='block'; };
+
+async function gh(path, opts = {}) {
+  const res = await fetch('https://api.github.com' + path, {
+    ...opts,
+    headers: {
+      'Authorization': 'Bearer ' + getTok(),
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+      ...(opts.headers || {})
+    }
+  });
+  const txt = await res.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch(e) { data = { raw: txt }; }
+  return { status: res.status, data };
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function convert(link) {
+  const tok = $('tok').value.trim();
+  if (tok) localStorage.setItem('gh_tok', tok);
+  if (!getTok()) { setStatus('<span class="err">先填上面那个 GitHub 令牌</span>'); return; }
+  if (busy) return;
+  busy = true; $('go').disabled = true; $('out').style.display = 'none';
+  since = Math.floor(Date.now() / 1000);
+  setStatus('<span class="spin"></span> 正在启动云端任务…');
+
+  const d = await gh(`/repos/${OWNER}/${REPO}/actions/workflows/${WF}/dispatches`, {
+    method: 'POST',
+    body: JSON.stringify({ ref: BRANCH, inputs: { link } })
+  });
+  if (d.status !== 204 && d.status !== 200) {
+    busy = false; $('go').disabled = false;
+    if (d.status === 403 || d.status === 401) {
+      setStatus('<span class="err">令牌权限不够或已失效（' + d.status + '）。\n去 GitHub 重新生成一个，必须勾上 repo。</span>');
+    } else if (d.status === 404) {
+      setStatus('<span class="err">找不到工作流（404）。可能还没部署好，等我一下。</span>');
+    } else {
+      setStatus('<span class="err">启动失败：HTTP ' + d.status + '</span>');
+    }
+    return;
+  }
+
+  setStatus('<span class="spin"></span> 任务已启动，正在转换…（大约 30～60 秒）');
+
+  for (let i = 0; i < 40; i++) {
+    await sleep(5000);
+    const r = await gh(`/repos/${OWNER}/${REPO}/actions/runs?event=workflow_dispatch&per_page=1`);
+    const run = (r.data && r.data.workflow_runs && r.data.workflow_runs[0]) || null;
+    if (run) {
+      const started = Math.floor(new Date(run.created_at).getTime() / 1000);
+      if (started >= since - 5) {
+        if (run.status === 'completed') {
+          const j = await gh(`/repos/${OWNER}/${REPO}/contents/last.json?ref=${BRANCH}`);
+          let info = null;
+          try {
+            const bin = atob((j.data.content || '').replace(/\n/g, ''));
+            const bytes = new Uint8Array([...bin].map(c => c.charCodeAt(0)));
+            info = JSON.parse(new TextDecoder().decode(bytes));
+          } catch (e) { info = null; }
+          if (info && info.link === link) {
+            busy = false; $('go').disabled = false;
+            if (info.status === 'ok') {
+              setStatus('<span class="ok">✅ 好了</span>');
+              $('url').textContent = info.url;
+              $('out').style.display = 'block';
+              $('out').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              try { await navigator.clipboard.writeText(info.url); $('copy').textContent = '已复制 ✅'; }
+              catch (e) { $('copy').textContent = '复制链接'; }
+            } else {
+              setStatus('<span class="err">转换失败：' + (info.message || '未知原因') + '</span>');
+            }
+            return;
+          }
+        } else {
+          const secs = Math.max(1, Math.floor((Date.now() / 1000) - since));
+          setStatus('<span class="spin"></span> 转换中… ' + secs + ' 秒');
+        }
+      }
+    }
+  }
+  busy = false; $('go').disabled = false;
+  setStatus('<span class="err">等太久了，去 GitHub 的 Actions 页面看看任务状态。</span>');
+}
+
+$('go').onclick = () => {
+  const link = $('link').value.trim();
+  if (!link) { setStatus('<span class="err">先把链接粘进来</span>'); return; }
+  convert(link);
+};
+
+$('copy').onclick = async () => {
+  const u = $('url').textContent;
+  try { await navigator.clipboard.writeText(u); $('copy').textContent = '已复制 ✅'; }
+  catch (e) { $('copy').textContent = '长按上面的链接复制'; }
+  setTimeout(() => $('copy').textContent = '复制链接', 2500);
+};
+</script>
+</body>
+</html>
